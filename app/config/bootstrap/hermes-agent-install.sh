@@ -1174,7 +1174,8 @@ clone_repo() {
     # placed a pre-packaged source tree at INSTALL_DIR, skip all network clone/
     # fetch/pull operations and use it directly. This fixes installs on NAS or
     # hosts where GitHub is unreachable or flaky.
-    if [ "${HERMES_OFFLINE_INSTALL:-}" = "1" ] && [ -d "$INSTALL_DIR/.git" ]; then
+    if [ "${HERMES_OFFLINE_INSTALL:-}" = "1" ] &&
+       { [ -f "$INSTALL_DIR/.offline-bundle" ] || [ -d "$INSTALL_DIR/.git" ]; }; then
         log_info "Offline source bundle detected at $INSTALL_DIR, skipping network clone/fetch"
         cd "$INSTALL_DIR"
         log_success "Repository ready (offline bundle)"

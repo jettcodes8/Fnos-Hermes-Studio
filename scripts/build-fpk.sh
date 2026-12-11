@@ -124,22 +124,16 @@ ensure_hermes_agent_src() {
         return 0
     fi
 
-    # 初始化为 git 仓库，让 install.sh 的离线模式识别
-    (
-        cd "$src_dir"
-        git init -q 2>/dev/null || true
-        git config user.email "build@local" 2>/dev/null || true
-        git config user.name "FPK Builder" 2>/dev/null || true
-        git add -A 2>/dev/null || true
-        git commit -q -m "offline bundle" 2>/dev/null || true
-    )
-
     touch "$marker"
     echo "$agent_ver" > "$ref_marker"
     echo "Hermes Agent 离线源码包已准备: $src_dir (ref=$agent_ver)"
 }
 
 ensure_hermes_agent_src
+
+# 离线源码只通过 .offline-bundle 标记提供给 installer，不需要嵌套 Git 仓库。
+# fnpack 会复制整个 app/；保留 .git 会引入松散 Git 对象竞态和不必要的打包数据。
+rm -rf "$ROOT/app/hermes-agent-src/.git"
 
 # ── 准备 bundled node（hermes-web-ui 预装 node_modules，含编译好的原生 node-pty） ──
 # 根因：早期 FPK 未打进 app/node，install_callback 回退 npm install -g，而 fnOS 缺
@@ -279,10 +273,8 @@ ensure_hermes_agent_node_bundle() {
     # /home/runner/work/.../.agent-node-work）带进 hermes-agent-node/，
     # 导致 install_callback 找不到 hermes-agent-node/node_modules 而回退 npm install。
     work="$(mktemp -d)"
-    # 排除 .git：hermes-agent-src 内的 .git 由 build.yml 的 git init 生成，
-    # 其松散对象（objects/xx）在 git 自动 gc 打包后会被清除，cp -a 会 stat 失败
-    # 导致整个打包中断（偶发，取决于 gc 时机）。node bundle 只需源码文件，不需要 .git。
-    # 用 tar 管道复制并排除 .git，既绕开 cp 的 stat 竞态，也不把 .git 带进 hermes-agent-node。
+    # 排除旧缓存或本地手工放置的 .git；node bundle 只需源码文件，不需要 Git 元数据。
+    # 用 tar 管道复制可绕开松散对象的 stat 竞态，也不把 .git 带进 hermes-agent-node。
     tar -C "$src_dir" --exclude='.git' -cf - . | tar -xf - -C "$work"
 
     (
