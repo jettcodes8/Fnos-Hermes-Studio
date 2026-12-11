@@ -51,12 +51,14 @@ ensure_hermes_agent_src() {
         if [ -f "$ref_marker" ]; then
             if [ "$(cat "$ref_marker" 2>/dev/null)" = "$agent_ver" ]; then
                 echo "使用已缓存的 Hermes Agent 源码包: $src_dir (ref=$agent_ver)"
+                rm -rf "$src_dir/.git"
                 return 0
             fi
             echo "缓存 Agent 源码 ref($(cat "$ref_marker" 2>/dev/null)) 与当前 $agent_ver 不一致，重新下载"
             rm -rf "$src_dir"
         else
             echo "使用手动放置的 Hermes Agent 源码包: $src_dir"
+            rm -rf "$src_dir/.git"
             return 0
         fi
     fi
@@ -124,15 +126,10 @@ ensure_hermes_agent_src() {
         return 0
     fi
 
-    # 初始化为 git 仓库，让 install.sh 的离线模式识别
-    (
-        cd "$src_dir"
-        git init -q 2>/dev/null || true
-        git config user.email "build@local" 2>/dev/null || true
-        git config user.name "FPK Builder" 2>/dev/null || true
-        git add -A 2>/dev/null || true
-        git commit -q -m "offline bundle" 2>/dev/null || true
-    )
+    # 不在构建机保留 .git：松散 Git 对象可能在 fnpack/fnpack.exe 遍历时被
+    # Git 自动 GC 改写，导致打包过程中出现 lstat ...: no such file or directory。
+    # 离线源码由 cmd/install_callback复制后重新初始化，因此构建包只需源码文件。
+    rm -rf "$src_dir/.git"
 
     touch "$marker"
     echo "$agent_ver" > "$ref_marker"
@@ -279,10 +276,8 @@ ensure_hermes_agent_node_bundle() {
     # /home/runner/work/.../.agent-node-work）带进 hermes-agent-node/，
     # 导致 install_callback 找不到 hermes-agent-node/node_modules 而回退 npm install。
     work="$(mktemp -d)"
-    # 排除 .git：hermes-agent-src 内的 .git 由 build.yml 的 git init 生成，
-    # 其松散对象（objects/xx）在 git 自动 gc 打包后会被清除，cp -a 会 stat 失败
-    # 导致整个打包中断（偶发，取决于 gc 时机）。node bundle 只需源码文件，不需要 .git。
-    # 用 tar 管道复制并排除 .git，既绕开 cp 的 stat 竞态，也不把 .git 带进 hermes-agent-node。
+    # 排除 .git：node bundle 只需源码文件，不需要构建机的 Git 元数据。
+    # 用 tar 管道复制并排除 .git，避免把任何残留对象或构建机元数据带进 agent node bundle。
     tar -C "$src_dir" --exclude='.git' -cf - . | tar -xf - -C "$work"
 
     (

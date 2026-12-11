@@ -117,6 +117,7 @@ jobs:
           REF_MARKER="app/hermes-agent-src/.bundled-agent-ref"
           if [ -f "$REF_MARKER" ] && [ "$(cat "$REF_MARKER")" = "$DESIRED_REF" ] && [ -f "app/hermes-agent-src/pyproject.toml" ]; then
             echo "Hermes Agent 离线源码包已存在且 ref 匹配 ($DESIRED_REF)，跳过下载"
+            rm -rf app/hermes-agent-src/.git
             exit 0
           fi
           echo "下载 Hermes Agent 源码包 (ref=$DESIRED_REF)..."
@@ -144,14 +145,9 @@ jobs:
           tar -xzf /tmp/ha.tar.gz -C /tmp/ha-extract --strip-components=1
           mv /tmp/ha-extract/* app/hermes-agent-src/
           [ -f "app/hermes-agent-src/pyproject.toml" ] || { echo "::error:: 解压后未找到 pyproject.toml，源码包异常"; exit 1; }
-          (
-            cd app/hermes-agent-src
-            git init -q
-            git config user.email "ci@local"
-            git config user.name "CI Builder"
-            git add -A
-            git commit -q -m "offline bundle"
-          )
+          # 离线源码在目标安装机由 cmd/install_callback 初始化为 git 仓库。
+          # 构建机的 .git 不进入 FPK，避免 GC/打包并发导致 loose object lstat 失败。
+          rm -rf app/hermes-agent-src/.git
           echo "$DESIRED_REF" > "$REF_MARKER"
           touch app/hermes-agent-src/.offline-bundle
           echo "离线源码包准备完成 (ref=$DESIRED_REF)"
