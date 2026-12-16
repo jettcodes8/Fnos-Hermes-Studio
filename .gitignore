@@ -11,6 +11,8 @@ app/hermes-agent-src/
 .ha-extract/
 # Hermes Agent 的 browser tools + TUI 依赖（CI 打包生成，按相对路径镜像进 FPK），不入库
 app/hermes-agent-node/
+# fnOS Skill 的打包副本，由 scripts/build-fpk.sh 从 fnos-skills/ 生成
+app/skills/trim-cli/
 # 构建 agent node bundle 的临时工作目录
 .agent-node-work/
 # 官方构建工具二进制

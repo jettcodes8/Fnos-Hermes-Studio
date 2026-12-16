@@ -131,6 +131,11 @@ ensure_hermes_agent_src() {
 
 ensure_hermes_agent_src
 
+if [ "${REQUIRE_HERMES_AGENT_SRC:-0}" = "1" ] && [ ! -f "$ROOT/app/hermes-agent-src/pyproject.toml" ]; then
+    echo "::error:: Hermes Agent 离线源码包缺失，CI 不允许发布不完整的 FPK" >&2
+    exit 1
+fi
+
 # 离线源码只通过 .offline-bundle 标记提供给 installer，不需要嵌套 Git 仓库。
 # fnpack 会复制整个 app/；保留 .git 会引入松散 Git 对象竞态和不必要的打包数据。
 rm -rf "$ROOT/app/hermes-agent-src/.git"
@@ -323,6 +328,23 @@ ensure_hermes_agent_node_bundle() {
 }
 
 ensure_hermes_agent_node_bundle
+
+# ── 从唯一维护源准备 fnOS Skill ──
+ensure_fnos_skill() {
+    local src="$ROOT/fnos-skills/fnOS Skill"
+    local dst="$ROOT/app/skills/trim-cli"
+
+    if [ ! -f "$src/manifest.json" ] || [ ! -f "$src/SKILL.md" ]; then
+        echo "::error:: fnOS Skill 源文件缺失: $src" >&2
+        exit 1
+    fi
+
+    rm -rf "$dst"
+    mkdir -p "$dst"
+    cp -a "$src/." "$dst/"
+}
+
+ensure_fnos_skill
 
 # ── 规范化 app/ 目录权限与属主 ──
 # 根因：CI runner（uid=1001）打包时会把 runner 的 uid/gid 写入 app.tgz。

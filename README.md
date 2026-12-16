@@ -49,6 +49,7 @@ fnos-hermes-studio/
 │   ├── bin/hermes-web-ui            # 包装脚本（设置 Node/HERMES_WEB_UI_HOME 后调用官方 CLI）
 │   ├── node/                        # bundled hermes-web-ui node_modules（安装时复制到 data/node）
 │   ├── hermes-agent-src/            # Hermes Agent Python 后端源码（构建时下载，离线安装用）
+│   ├── skills/trim-cli/             # 从 fnos-skills/ 构建时复制，安装到 Hermes Agent
 │   └── ui/
 │       ├── config                   # 桌面 .url 入口（端口 8648）
 │       └── images/icon_{64,256}.png
@@ -64,6 +65,7 @@ fnos-hermes-studio/
 
 - `app/node/`（bundled 的 hermes-web-ui node_modules，含编译好的原生 node-pty）**不纳入 git**（见 `.gitignore`），因为体积大且 GitHub 拒绝 >100MB 文件。CI 在构建时由 `scripts/build-fpk.sh` 的 `ensure_node_bundle` 用 Node v24 + gcc/g++ npm install 并编译生成，FPK 安装时走离线复制，彻底摆脱 fnOS 缺 gcc 导致的安装卡死。
 - `app/hermes-agent-src/`（Hermes Agent Python 后端源码）**不纳入 git**。`scripts/build-fpk.sh` 构建时会按 `config/bootstrap/hermes-agent-version.env` 记录的 **release 标签**从 GitHub 下载对应版本（不再拉 `main` 分支，保证构建可复现、与上游发版对齐；标签下载失败才回退 `main`）；CI 在 GitHub 内网下载并嵌入 FPK，使 NAS 安装时跳过 `git clone`（避免 GnuTLS recv error 等网络问题导致应用启动不了）。
+- `fnos-skills/fnOS Skill/` 是 trim-cli Skill 的唯一维护源；`scripts/build-fpk.sh` 会在打包时复制到 `app/skills/trim-cli/`，因此无需在 Git 中维护第二份。
 - `dist/*.fpk`、根目录 `hermes-studio.fpk`、`fnpack.exe` 等构建产物同样不入库；正式发布包由 `.github/workflows/build.yml` 的 CI 自动产出。
 - `scripts/` 下部分本地部署/调试脚本含 NAS 真实凭据，已被 `.gitignore` 排除，**请勿手动加入**。
 
@@ -97,15 +99,14 @@ fnos-hermes-studio/
 
 ### 方式一：官方 fnpack（推荐，100% 合规）
 
-从官方文档下载对应系统的 `fnpack`（Windows 用 `fnpack-1.2.3-windows-amd64`，放到仓库根目录或加入 PATH），然后：
+从官方文档下载对应系统的 `fnpack`（放到仓库根目录或加入 PATH），然后通过构建脚本准备资源并打包：
 
 ```bash
 cd fnos-hermes-studio
-fnpack build                      # 生成 hermes-studio.fpk（项目根）
-bash scripts/build-fpk.sh dist    # 自动探测并用 fnpack 构建，同时复制为 dist/fnos-hermes-studio_v0.6.35-2.fpk
+bash scripts/build-fpk.sh dist    # 自动探测 fnpack；生成带版本号的 FPK 到 dist/
 ```
 
-`scripts/build-fpk.sh` 会优先调用 `fnpack` / `fnpack.exe`（含仓库根的 `fnpack.exe`），由官方工具产出；未找到 fnpack 时回退到方式二。
+`scripts/build-fpk.sh` 会先准备 Hermes Agent 离线源码、bundled 运行时及 fnOS Skill，再优先调用 `fnpack` / `fnpack.exe`；未找到 fnpack 时回退到方式二。不要直接运行 `fnpack build`，否则会跳过这些构建准备步骤。
 
 ### 方式二：纯 tar+gzip 兜底（无 fnpack 时）
 
